@@ -1,0 +1,116 @@
+; Pure Kotoba S-form Companion Ontology for cloud-itonami/app-itonami-cloud-itonami-isco-7213
+; Conforms to kotoba/oac/v1 S-form (zero EDN reader tags, Data != Authority).
+; Primary executable OSDK SSOT: osdk/ontology.mts + osdk/runtime.mts
+
+(ontology cloud.itonami.sheetmetalworkshopscheduling.ontology
+  (:version 1)
+  (:schema-version "kotoba/oac/v1")
+  (:status :active-companion)
+  (:as-of "2026-12-15")
+  (:authority "cloud-itonami/app-itonami-cloud-itonami-isco-7213")
+  (:iri-base "https://itonami.cloud/ns/sheet-metal-workshop-scheduling#")
+
+  (class :sheet-metal-workshop-scheduling/FabricationCrew
+    (:extends [:kotoba/Resource])
+    (:implements [:sheet-metal-workshop-scheduling/DomainGovernedArtifact])
+    (:primary-key :sheet-metal-workshop-scheduling/entityId)
+    (:required [:sheet-metal-workshop-scheduling/entityId :sheet-metal-workshop-scheduling/crewName :sheet-metal-workshop-scheduling/crewSize :sheet-metal-workshop-scheduling/activeStatus :sheet-metal-workshop-scheduling/lastUpdated])
+    (:invariant "The actor must follow the pipeline :intake -> :advise -> :govern -> :decide -> :commit with :request-approval and :hold as interrupt branche")
+    (:meaning "governed-process-actor"))
+
+  (class :sheet-metal-workshop-scheduling/FabricationTask
+    (:extends [:kotoba/Resource])
+    (:implements [:sheet-metal-workshop-scheduling/DomainGovernedArtifact])
+    (:primary-key :sheet-metal-workshop-scheduling/entityId)
+    (:required [:sheet-metal-workshop-scheduling/entityId :sheet-metal-workshop-scheduling/taskDescription :sheet-metal-workshop-scheduling/estimatedHours :sheet-metal-workshop-scheduling/priorityLevel :sheet-metal-workshop-scheduling/isCompleted])
+    (:invariant "The advisor must produce recommendations before the governor evaluates constraints; no decision may bypass the advise stage.")
+    (:meaning "advisory-node"))
+
+  (class :sheet-metal-workshop-scheduling/SupplyOrder
+    (:extends [:kotoba/Resource])
+    (:implements [:sheet-metal-workshop-scheduling/DomainGovernedArtifact])
+    (:primary-key :sheet-metal-workshop-scheduling/entityId)
+    (:required [:sheet-metal-workshop-scheduling/entityId :sheet-metal-workshop-scheduling/orderNumber :sheet-metal-workshop-scheduling/materialType :sheet-metal-workshop-scheduling/quantity :sheet-metal-workshop-scheduling/isFulfilled :sheet-metal-workshop-scheduling/orderedAt])
+    (:invariant "The governor must independently evaluate hard constraints and may force a :hold state regardless of prior pipeline stages.")
+    (:meaning "governance-gate"))
+
+  (class :sheet-metal-workshop-scheduling/GovernorDecision
+    (:extends [:kotoba/Resource])
+    (:implements [:sheet-metal-workshop-scheduling/DomainGovernedArtifact])
+    (:primary-key :sheet-metal-workshop-scheduling/entityId)
+    (:required [:sheet-metal-workshop-scheduling/entityId :sheet-metal-workshop-scheduling/decisionType :sheet-metal-workshop-scheduling/confidenceScore :sheet-metal-workshop-scheduling/requiresApproval :sheet-metal-workshop-scheduling/decidedAt])
+    (:invariant "Each crew must maintain its own operating records under governor oversight rather than relying on external workforce-management systems.")
+    (:meaning "crew-entity"))
+
+  (class :sheet-metal-workshop-scheduling/AuditLedgerEntry
+    (:extends [:kotoba/Resource])
+    (:implements [:sheet-metal-workshop-scheduling/DomainGovernedArtifact])
+    (:primary-key :sheet-metal-workshop-scheduling/entityId)
+    (:required [:sheet-metal-workshop-scheduling/entityId :sheet-metal-workshop-scheduling/pipelineStage :sheet-metal-workshop-scheduling/actorId :sheet-metal-workshop-scheduling/isVerified :sheet-metal-workshop-scheduling/recordedAt])
+    (:invariant "Every pipeline state transition must produce an immutable audit ledger entry with verified provenance.")
+    (:meaning "compliance-ledger"))
+
+  (class :sheet-metal-workshop-scheduling/WorkshopSchedule
+    (:extends [:kotoba/Resource])
+    (:implements [:sheet-metal-workshop-scheduling/DomainGovernedArtifact])
+    (:primary-key :sheet-metal-workshop-scheduling/entityId)
+    (:required [:sheet-metal-workshop-scheduling/entityId :sheet-metal-workshop-scheduling/scheduleName :sheet-metal-workshop-scheduling/totalPlannedHours :sheet-metal-workshop-scheduling/isProductionReady :sheet-metal-workshop-scheduling/scheduledStart])
+    (:invariant "Data != Authority; requires VALIDATE_ONLY before execution.")
+    (:meaning "A production schedule for a sheet-metal workshop coordinating crew assignments, task sequencing, and material supply."))
+
+  (relation :sheet-metal-workshop-scheduling/crewAssignedTasks
+    (:from :sheet-metal-workshop-scheduling/FabricationCrew)
+    (:to :sheet-metal-workshop-scheduling/FabricationTask)
+    (:foreign-key :sheet-metal-workshop-scheduling/entityId))
+
+  (relation :sheet-metal-workshop-scheduling/taskRequiresSupply
+    (:from :sheet-metal-workshop-scheduling/FabricationTask)
+    (:to :sheet-metal-workshop-scheduling/SupplyOrder)
+    (:foreign-key :sheet-metal-workshop-scheduling/entityId))
+
+  (relation :sheet-metal-workshop-scheduling/governorReviewedDecisions
+    (:from :sheet-metal-workshop-scheduling/FabricationTask)
+    (:to :sheet-metal-workshop-scheduling/GovernorDecision)
+    (:foreign-key :sheet-metal-workshop-scheduling/entityId))
+
+  (relation :sheet-metal-workshop-scheduling/scheduleContainsTasks
+    (:from :sheet-metal-workshop-scheduling/WorkshopSchedule)
+    (:to :sheet-metal-workshop-scheduling/FabricationTask)
+    (:foreign-key :sheet-metal-workshop-scheduling/entityId))
+
+  (relation :sheet-metal-workshop-scheduling/decisionLoggedInLedger
+    (:from :sheet-metal-workshop-scheduling/GovernorDecision)
+    (:to :sheet-metal-workshop-scheduling/AuditLedgerEntry)
+    (:foreign-key :sheet-metal-workshop-scheduling/entityId))
+
+  (action :sheet-metal-workshop-scheduling/assign-crew-to-task
+    (:target :sheet-metal-workshop-scheduling/FabricationTask)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Assigns a fabrication crew to a specific task within the workshop scheduling pipeline."))
+
+  (action :sheet-metal-workshop-scheduling/approve-governor-decision
+    (:target :sheet-metal-workshop-scheduling/GovernorDecision)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Approves a governor decision that requires human-in-the-loop authorization before proceeding to commit."))
+
+  (action :sheet-metal-workshop-scheduling/fulfill-supply-order
+    (:target :sheet-metal-workshop-scheduling/SupplyOrder)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Marks a supply order as fulfilled and triggers downstream task readiness checks."))
+
+  (action :sheet-metal-workshop-scheduling/escalate-task-to-governor
+    (:target :sheet-metal-workshop-scheduling/FabricationTask)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Escalates a fabrication task to the SheetMetalWorkerGovernor for review when hard constraints are violated."))
+
+  (action :sheet-metal-workshop-scheduling/record-audit-entry
+    (:target :sheet-metal-workshop-scheduling/AuditLedgerEntry)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Appends an immutable audit ledger entry capturing a state transition in the actor pipeline."))
+
+)
